@@ -6,6 +6,14 @@ How it works: a small server on your Mac runs Whisper. Tailscale Funnel gives it
 
 You need a Mac (Apple Silicon recommended, macOS 13.5+), an iPad on the same Apple ID with iCloud Shortcuts on, and a free [Tailscale](https://tailscale.com) account (installed and signed in on the Mac). About 10 minutes, mostly a 1.6 GB model download.
 
+## No server at all (Groq only)
+
+Open `docs/Scribe.shortcut` (also on the website) on your iPhone or iPad, tap **Add Shortcut**, and paste a free [Groq](https://console.groq.com) key when it asks. Leave the server address and token empty. Audio is uploaded to Groq.
+
+## On Windows 10/11 (new, untested)
+
+Install Tailscale, unzip Scribe, double-click `Install.bat` (or run `windows\install.ps1`). It prints an address and token; paste them into the shortcut when you add it. `windows\Status.ps1` checks it is online; `windows\uninstall.ps1` removes it.
+
 ## 1. On the Mac
 
 1. Install Tailscale and sign in. Make sure MagicDNS and HTTPS certificates are on at <https://login.tailscale.com/admin/dns>.

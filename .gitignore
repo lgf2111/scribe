@@ -4,3 +4,4 @@ __pycache__/
 config.env
 *.shortcut
 .DS_Store
+!docs/Scribe.shortcut

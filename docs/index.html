@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribe: dictate on iPad and iPhone, transcribed on your own Mac</title>
+<meta name="description" content="Hold a button, speak, paste. Whisper runs on your own Mac, so your voice never goes to a third party.">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ff7a45'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0b0f; --panel: #14141b; --line: #24242f; --text: #f3f1ee; --muted: #9a98a3;
+    --accent: #ff7a45; --accent2: #ffb36b; --accent-text: #ff8a57;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf8f5; --panel: #fff; --line: #e8e3dc; --text: #17151a; --muted: #6b6772; --accent: #e5531a; --accent2: #f08a3c; --accent-text: #b13a08; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.6 ui-sans-serif, -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  nav { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; }
+  .logo { font-weight: 700; letter-spacing: -.02em; display: flex; gap: 10px; align-items: center; }
+  .logo i { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent2), var(--accent)); }
+  nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--text); }
+
+  .hero { text-align: center; padding: 56px 0 72px; }
+  h1 { font-size: clamp(40px, 8vw, 76px); line-height: 1.02; letter-spacing: -.04em; margin: 0 0 20px; font-weight: 750; }
+  h1 span { color: var(--accent-text); }
+  .lead { color: var(--muted); font-size: clamp(18px, 2.6vw, 22px); max-width: 560px; margin: 0 auto 34px; }
+  .btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 14px 26px; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  .btn.primary { background: linear-gradient(135deg, var(--accent2), var(--accent)); color: #1a0d05; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); }
+  .fine { color: var(--muted); font-size: 14px; margin-top: 18px; }
+
+  /* the floating AssistiveTouch button, pulsing like it's listening */
+  .demo { margin: 64px auto 0; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .orb { position: relative; width: 84px; height: 84px; border-radius: 24px; background: rgba(120,120,130,.35); backdrop-filter: blur(8px);
+         display: grid; place-items: center; border: 1px solid var(--line); }
+  .orb::before { content: ""; width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--accent2), var(--accent)); }
+  .orb::after { content: ""; position: absolute; inset: -2px; border-radius: 26px; border: 2px solid var(--accent); opacity: 0; animation: ring 2.4s ease-out infinite; }
+  @keyframes ring { 0% { transform: scale(.9); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+  .bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 20px; max-width: 420px; text-align: left; font-size: 16px; }
+  .bubble small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .08em; }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 5vw, 40px); letter-spacing: -.03em; margin: 0 0 12px; line-height: 1.1; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 600px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 24px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 12px; }
+  ol.steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px 18px 66px; position: relative; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%;
+        display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #1a0d05; background: linear-gradient(135deg, var(--accent2), var(--accent)); }
+  ol.steps b { font-weight: 650; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: rgba(127,127,140,.18); padding: 2px 7px; border-radius: 7px; }
+  .path { color: var(--muted); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 10px; }
+  .note { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; margin-top: 20px; color: var(--muted); font-size: 15.5px; }
+  footer { border-top: 1px solid var(--line); padding: 36px 0 56px; color: var(--muted); font-size: 14px; text-align: center; }
+  footer a { color: inherit; }
+  @media (prefers-reduced-motion: reduce) { .orb::after { animation: none; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="logo"><i></i>Scribe</div>
+    <a href="#setup">Set it up</a>
+  </nav>
+
+  <header class="hero">
+    <h1>Hold. Speak.<br><span>Paste.</span></h1>
+    <p class="lead">Dictation for your iPhone and iPad in any language. Add one shortcut and a free Groq key. No server needed. Prefer full privacy? Run it on your own Mac or Windows PC.</p>
+    <div class="btns">
+      <a class="btn primary" href="Scribe.shortcut">Get the shortcut</a>
+      <a class="btn ghost" href="#setup">How to set it up</a>
+    </div>
+    <p class="fine">Free and open source. Works with Mac and Windows.</p>
+
+    <div class="demo" aria-hidden="true">
+      <div class="orb"></div>
+      <div class="bubble"><small>Copied to clipboard</small>Let's move the meeting to Thursday afternoon.</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Pick how it runs</h2>
+    <p class="sub">The same shortcut works either way. Start simple and switch later if you want.</p>
+    <div class="grid">
+      <div class="card"><h3>Just a shortcut</h3><p>Paste a free Groq API key and you're done. No server, no computer to leave on. Your recording is sent to Groq to be transcribed.</p></div>
+      <div class="card"><h3>On your own computer</h3><p>Whisper runs on your Mac or Windows PC, reached through your private Tailscale address. Your voice never goes to a third party.</p></div>
+      <div class="card"><h3>Both</h3><p>Use your computer first. If it's off or asleep, Scribe falls back to Groq on its own.</p></div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <h2>1. Add the shortcut</h2>
+    <p class="sub">On your iPhone or iPad. Takes about two minutes.</p>
+    <ol class="steps">
+      <li>Create a free key at <a href="https://console.groq.com" style="color:inherit">console.groq.com</a> under <b>API Keys</b>.</li>
+      <li>Open <a href="Scribe.shortcut" style="color:inherit"><b>Scribe.shortcut</b></a> on your iPhone or iPad and tap <b>Add Shortcut</b>.</li>
+      <li>When it asks, paste your Groq key. Leave the other two boxes empty unless you run your own server (next section).</li>
+    </ol>
+    <p class="note">The shortcut file has no secrets in it. Your key is stored only on your own devices. iCloud syncs it between them.</p>
+  </section>
+
+  <section>
+    <h2>2. Optional: run it on your own computer</h2>
+    <p class="sub">Skip this if Groq is enough for you. About 10 minutes, mostly a model download. Both need a free <a href="https://tailscale.com/download" style="color:inherit">Tailscale</a> account, installed and signed in.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Mac</h3>
+        <p>Download Scribe and unzip it. Double-click <code>Install.command</code>. When it finishes, the Shortcuts app opens a ready-made shortcut. Click <b>Add Shortcut</b>.</p>
+      </div>
+      <div class="card">
+        <h3>Windows 10/11</h3>
+        <p>Download Scribe and unzip it. Double-click <code>Install.bat</code>. It prints an address and a token. Paste both into the shortcut's two server boxes when you add it. (Windows support is new and less tested.)</p>
+      </div>
+    </div>
+    <p class="note"><a href="https://github.com/lgf2111/scribe/archive/refs/heads/main.zip" style="color:inherit">Download Scribe (zip)</a>. Keep the computer on and awake while you dictate. Double-click <code>Status.command</code> (Mac) or run <code>windows\Status.ps1</code> to check it's online.</p>
+  </section>
+
+  <section>
+    <h2>3. Turn on large data sharing</h2>
+    <p class="sub">On your iPhone and iPad. Recordings are big. Without this setting, Shortcuts blocks the upload.</p>
+    <ol class="steps">
+      <li>Open <b>Settings</b> <span class="path">&rsaquo;</span> <b>Shortcuts</b> <span class="path">&rsaquo;</span> <b>Advanced</b>.</li>
+      <li>Turn on <b>Allow Sharing Large Amounts of Data</b>.</li>
+      <li>Open the <b>Shortcuts</b> app, tap <b>Scribe</b> once, and allow the Microphone and network prompts. Choose <b>Always Allow</b>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>4. Add the floating button</h2>
+    <p class="sub">AssistiveTouch puts a small button on your screen. Press and hold it to start Scribe. Do this on your iPhone and iPad.</p>
+    <ol class="steps">
+      <li>Open <b>Settings</b> <span class="path">&rsaquo;</span> <b>Accessibility</b> <span class="path">&rsaquo;</span> <b>Touch</b> <span class="path">&rsaquo;</span> <b>AssistiveTouch</b> and turn it <b>on</b>. A floating button appears.</li>
+      <li>Under <b>Custom Actions</b>, set <b>Single-Tap</b> to <b>Open Menu</b>. This keeps the normal AssistiveTouch menu one tap away.</li>
+      <li>Set <b>Long Press</b> to <b>Shortcut</b> <span class="path">&rsaquo;</span> <b>Scribe</b>.</li>
+    </ol>
+    <p class="note">AssistiveTouch settings don't sync between devices. Repeat this on each one.</p>
+  </section>
+
+  <section>
+    <h2>Hold, speak, paste</h2>
+    <ol class="steps">
+      <li><b>Press and hold</b> the floating button. Scribe starts recording.</li>
+      <li><b>Speak</b> in any language. Tap <b>Stop</b> when you're done.</li>
+      <li>A notification shows your text and where it was transcribed, your computer or the cloud. It's on your clipboard. <b>Paste</b> it into any app.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <p>Scribe is open source. <a href="https://github.com/lgf2111/scribe">View the code on GitHub</a>.</p>
+    <p>Never share your Scribe shortcut file. It contains your private access token.</p>
+  </footer>
+</div>
+</body>
+</html>

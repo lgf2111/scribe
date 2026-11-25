@@ -86,7 +86,7 @@ class Settings:
     port: int = 8765
     engine: str = "auto"
     model: str = "auto"
-    language: str = "en"
+    language: str = "auto"  # "auto" lets Whisper detect the language per recording
     max_mb: int = 25
     vocab: str = ""
     replacements: list = field(default_factory=list)  # [(compiled_regex, replacement)]
@@ -129,7 +129,7 @@ def load_settings(env: Optional[dict[str, str]] = None, base_dir: Optional[Path]
         port=int(get("SCRIBE_PORT", "8765")),
         engine=get("SCRIBE_ENGINE", "auto").lower(),
         model=get("SCRIBE_MODEL", "auto"),
-        language=get("SCRIBE_LANGUAGE", "en"),
+        language=get("SCRIBE_LANGUAGE", "auto"),
         max_mb=int(get("SCRIBE_MAX_MB", "25")),
         vocab=vocab,
         replacements=load_replacements(base / "replacements.json"),
@@ -174,7 +174,7 @@ class MlxEngine:
         result = self._mod.transcribe(
             audio,
             path_or_hf_repo=self.model,
-            language=language,
+            language=None if language == "auto" else language,
             initial_prompt=prompt or None,
             temperature=0.0,
             condition_on_previous_text=False,
@@ -199,7 +199,7 @@ class FasterEngine:
     def transcribe(self, audio: np.ndarray, language: str, prompt: str) -> str:
         segments, _info = self._model.transcribe(
             audio,
-            language=language,
+            language=None if language == "auto" else language,
             initial_prompt=prompt or None,
             temperature=0,
             condition_on_previous_text=False,
@@ -280,7 +280,7 @@ def clean_text(text: str, replacements: list) -> str:
     return out.strip()
 
 
-LANG_RE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$")
+LANG_RE = re.compile(r"^(auto|[A-Za-z]{2,3}(-[A-Za-z]{2,4})?)$")
 
 
 # --------------------------------------------------------------------------

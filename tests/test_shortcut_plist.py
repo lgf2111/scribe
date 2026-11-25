@@ -151,7 +151,7 @@ def test_mac_request_shape():
     assert form[0]["WFKey"]["Value"]["string"] == "file"
     gform = groq["WFFormValues"]["Value"]["WFDictionaryFieldValueItems"]
     keys = [i["WFKey"]["Value"]["string"] for i in gform]
-    assert keys == ["file", "model", "prompt", "language", "response_format", "temperature"]
+    assert keys == ["file", "model", "prompt", "response_format", "temperature"]
     assert groq["WFURL"]["Value"]["string"] == "https://api.groq.com/openai/v1/audio/transcriptions"
 
 
@@ -188,3 +188,13 @@ def test_cli_placeholder_and_real_modes(tmp_path):
     bad = subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--mac-url", "http://m/transcribe",
                           "--out", str(tmp_path / "x")], capture_output=True, env={"PATH": "/usr/bin:/bin"})
     assert bad.returncode != 0 and not (tmp_path / "x").exists()
+
+
+def test_template_asks_for_keys_and_holds_no_secrets():
+    d = plistlib.loads(ms.to_plist(ms.build({"mac_url": "", "token": "", "groq_key": ""}, VOCAB, False, True)))
+    qs = d["WFWorkflowImportQuestions"]
+    assert len(qs) == 3
+    for q in qs:
+        a = d["WFWorkflowActions"][q["ActionIndex"]]
+        assert a["WFWorkflowActionIdentifier"].endswith("gettext")
+        assert a["WFWorkflowActionParameters"]["WFTextActionText"] == ""

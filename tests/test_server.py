@@ -194,7 +194,7 @@ def test_prompt_is_vocab_plus_request_and_trimmed():
     data = FIXTURE.read_bytes()
     with client(make_settings(vocab="VOCAB"), engine=Spy()) as c:
         post_file(c, data, prompt="extra")
-        assert seen["prompt"] == "VOCAB extra" and seen["language"] == "en"
+        assert seen["prompt"] == "VOCAB extra" and seen["language"] == "auto"
         post_file(c, data, prompt="word " * 400)
         assert len(seen["prompt"]) <= srv.PROMPT_MAX_CHARS
         assert seen["prompt"].endswith("word")
@@ -320,3 +320,8 @@ def test_faster_whisper_api_accepts_the_arguments_we_pass():
         assert name in params, name
     init = inspect.signature(fw.WhisperModel.__init__).parameters
     assert "device" in init and "compute_type" in init
+
+
+def test_auto_language_accepted(m4a):
+    with client() as c:
+        assert post_file(c, m4a, language="auto").status_code == 200

@@ -155,7 +155,7 @@ write_config() {
     echo "SCRIBE_TOKEN=$token"
     echo "SCRIBE_ENGINE=auto"
     echo "SCRIBE_MODEL=auto"
-    echo "SCRIBE_LANGUAGE=en"
+    echo "SCRIBE_LANGUAGE=auto"
     echo "SCRIBE_MAX_MB=25"
     echo "SCRIBE_PUBLIC_URL=$url"
   } > "$CONFIG.new"

@@ -97,6 +97,7 @@ class Shortcut:
         self.actions: list[dict] = []
         self._n = 0
         self._open: list[str] = []
+        self.questions: list[dict] = []  # import questions: asked when the shortcut is added
 
     # core ---------------------------------------------------------------
     def add(self, ident: str, params: dict | None = None, out: str | None = None) -> dict | None:
@@ -223,14 +224,22 @@ class Shortcut:
 
 
 # ---------------------------------------------------------------- the workflow
-def build(values: dict, vocab: str, placeholders: bool) -> Shortcut:
+def build(values: dict, vocab: str, placeholders: bool, template: bool = False) -> Shortcut:
+    """template=True: a secret-free shortcut that asks for the Groq key, server address and token when added."""
     s = Shortcut()
+    placeholders = placeholders or template
     has_cloud = placeholders or bool(values["groq_key"])
 
     # 4.1 config block ------------------------------------------------------
-    s.text_var("MAC_URL", values["mac_url"])
-    s.text_var("MAC_TOKEN", values["token"])
-    s.text_var("GROQ_KEY", values["groq_key"])
+    def config_var(name: str, prompt: str) -> None:
+        if template:
+            s.questions.append({"ActionIndex": len(s.actions), "Category": "Parameter",
+                                "ParameterKey": "WFTextActionText", "Text": prompt, "DefaultValue": ""})
+        s.text_var(name, values[{"MAC_URL": "mac_url", "MAC_TOKEN": "token", "GROQ_KEY": "groq_key"}[name]])
+
+    config_var("GROQ_KEY", "Groq API key (free at console.groq.com). Leave empty only if you run your own Scribe server.")
+    config_var("MAC_URL", "Your own server's address, ending in /transcribe. Leave empty to use Groq only.")
+    config_var("MAC_TOKEN", "Your own server's access token. Leave empty to use Groq only.")
     s.text_var("GROQ_MODEL", "whisper-large-v3-turbo")
     s.text_var("VOCAB", vocab)
     s.text_var("Recovered", "no")
@@ -278,6 +287,10 @@ def build(values: dict, vocab: str, placeholders: bool) -> Shortcut:
             s.if_value("GROQ_KEY", has_value=False)
             s.text_var("UseMac", "yes")
             s.end_if()
+        if template:
+            s.if_value("MAC_URL", has_value=False)
+            s.text_var("UseMac", "no")
+            s.end_if()
 
     # D. Mac attempt --------------------------------------------------------
     s.if_text("UseMac", "yes")
@@ -286,6 +299,7 @@ def build(values: dict, vocab: str, placeholders: bool) -> Shortcut:
     s.set_var("MacResponse", resp)
     s.write_file(VAULT["pending"], s.text("none"))  # disarm: only reached if the call returned
     s.set_var("Result", s.dict_value("MacResponse", "text"))
+    s.text_var("Source", "your Mac")
     s.if_value("Result", has_value=False)
     s.set_var("MacError", s.dict_value("MacResponse", "error"))
     if has_cloud:
@@ -303,11 +317,12 @@ def build(values: dict, vocab: str, placeholders: bool) -> Shortcut:
         s.end_if()
     if has_cloud:
         fields = [("file", {"__file__": v_var("Audio")}), ("model", [v_var("GROQ_MODEL")]),
-                  ("prompt", [v_var("VOCAB")]), ("language", "en"), ("response_format", "json"),
+                  ("prompt", [v_var("VOCAB")]), ("response_format", "json"),
                   ("temperature", "0")]
         gresp = s.post_form([GROQ_URL], "GROQ_KEY", fields)
         s.set_var("GroqResponse", gresp)
         s.set_var("Result", s.dict_value("GroqResponse", "text"))
+        s.text_var("Source", "the cloud (Groq)")
         s.if_value("Result", has_value=False)
         s.set_var("GroqError", s.dict_value("GroqResponse", "error"))
         s.set_var("GroqMessage", s.dict_value("GroqError", "message"))
@@ -325,7 +340,7 @@ def build(values: dict, vocab: str, placeholders: bool) -> Shortcut:
     trimmed = s.add("text.trimwhitespace", {"WFInput": tstr(v_var("Result"))}, "Trimmed Text")
     s.set_var("Result", trimmed)
     s.add("setclipboard", {"WFInput": att(v_var("Result")), "WFLocalOnly": False})
-    s.notify("Dictation copied", v_var("Result"))
+    s.notify("Dictation copied", "Transcribed on ", v_var("Source"), ":\n", v_var("Result"))
     assert not s._open, "unbalanced If blocks"
     return s
 
@@ -347,7 +362,7 @@ def to_plist(shortcut: Shortcut) -> bytes:
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": 946986751, "WFWorkflowIconGlyphNumber": 59780},
-        "WFWorkflowImportQuestions": [],
+        "WFWorkflowImportQuestions": shortcut.questions,
         "WFWorkflowTypes": [],
         "WFWorkflowInputContentItemClasses": CONTENT_CLASSES,
         "WFWorkflowHasShortcutInputVariables": False,
@@ -381,6 +396,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="Scribe.unsigned.shortcut")
     ap.add_argument("--placeholders", action="store_true")
+    ap.add_argument("--template", action="store_true", help="secret-free shortcut that asks for the keys when added")
     ap.add_argument("--mac-url")
     ap.add_argument("--token")
     ap.add_argument("--groq-key")
@@ -388,8 +404,8 @@ def main(argv=None) -> int:
     ns = ap.parse_args(argv)
 
     vocab = " ".join(Path(ns.vocab_file).read_text(encoding="utf-8").split())
-    values = resolve_values(ns)
-    data = to_plist(build(values, vocab, ns.placeholders))
+    values = {"mac_url": "", "token": "", "groq_key": ""} if ns.template else resolve_values(ns)
+    data = to_plist(build(values, vocab, ns.placeholders, ns.template))
     out = Path(ns.out)
     out.write_bytes(data)
     os.chmod(out, 0o600)  # real builds contain secrets
