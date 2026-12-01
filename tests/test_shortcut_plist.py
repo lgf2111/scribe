@@ -13,15 +13,14 @@ sys.path.insert(0, str(SHORTCUT_DIR))
 import make_shortcut as ms  # noqa: E402
 
 IDS_DOC = (SHORTCUT_DIR / "action_ids.md").read_text(encoding="utf-8")
-VOCAB = " ".join((ROOT / "server" / "vocab.txt").read_text().split())
 REAL = {"mac_url": "https://testmac.example.ts.net:8443/transcribe", "token": "tok-for-tests-0123",
-        "groq_key": "groq-key-for-tests-0123"}
+        "dashscope_key": "qwen-key-for-tests-0123"}
 
 
 def load(values=None, placeholders=False):
     values = values or {"mac_url": "https://__HOSTNAME__/transcribe", "token": "__TOKEN__",
-                        "groq_key": "__GROQ_KEY__"}
-    return plistlib.loads(ms.to_plist(ms.build(values, VOCAB, placeholders)))
+                        "dashscope_key": "__DASHSCOPE_KEY__"}
+    return plistlib.loads(ms.to_plist(ms.build(values, placeholders)))
 
 
 def walk(obj):
@@ -41,7 +40,7 @@ def action_name(a):
 VARIANTS = {
     "placeholders": lambda: load(placeholders=True),
     "real": lambda: load(REAL),
-    "no_groq": lambda: load({**REAL, "groq_key": ""}),
+    "no_cloud": lambda: load({**REAL, "dashscope_key": ""}),
     }
 
 
@@ -129,7 +128,7 @@ def test_config_block_and_required_actions():
     d = load(placeholders=True)
     texts = [a["WFWorkflowActionParameters"].get("WFTextActionText") for a in d["WFWorkflowActions"]]
     joined = " ".join(t for t in texts if isinstance(t, str))
-    for needle in ("__HOSTNAME__", "__TOKEN__", "__GROQ_KEY__", "whisper-large-v3-turbo"):
+    for needle in ("__HOSTNAME__", "__TOKEN__", "__DASHSCOPE_KEY__"):
         assert needle in joined, needle
     names = [action_name(a) for a in d["WFWorkflowActions"]]
     for needed in ("recordaudio", "downloadurl", "setclipboard", "notification", "alert", "exit",
@@ -141,7 +140,7 @@ def test_config_block_and_required_actions():
 def test_mac_request_shape():
     d = load(REAL)
     reqs = [a["WFWorkflowActionParameters"] for a in d["WFWorkflowActions"] if action_name(a) == "downloadurl"]
-    mac, groq = reqs
+    mac, qwen = reqs
     assert mac["WFHTTPMethod"] == "POST" and mac["WFHTTPBodyType"] == "Form"
     hdr = mac["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"][0]
     assert hdr["WFKey"]["Value"]["string"] == "Authorization"
@@ -149,26 +148,23 @@ def test_mac_request_shape():
     form = mac["WFFormValues"]["Value"]["WFDictionaryFieldValueItems"]
     assert [i["WFItemType"] for i in form] == [5]
     assert form[0]["WFKey"]["Value"]["string"] == "file"
-    gform = groq["WFFormValues"]["Value"]["WFDictionaryFieldValueItems"]
-    keys = [i["WFKey"]["Value"]["string"] for i in gform]
-    assert keys == ["file", "model", "prompt", "response_format", "temperature"]
-    assert groq["WFURL"]["Value"]["string"] == "https://api.groq.com/openai/v1/audio/transcriptions"
+    assert qwen["WFURL"]["Value"]["string"] == ms.QWEN_URL and qwen["WFHTTPBodyType"] == "File"
 
 
 def test_optional_steps_dropped_when_values_empty():
     def idents(d):
         return [action_name(a) for a in d["WFWorkflowActions"]]
 
-    assert idents(VARIANTS["no_groq"]()).count("downloadurl") == 1
-    assert idents(VARIANTS["no_groq"]()).count("downloadurl") == 1
-    blob = ms.to_plist(ms.build({**REAL, "groq_key": ""}, VOCAB, False))
-    assert b"api.groq.com" not in blob
+    assert idents(VARIANTS["no_cloud"]()).count("downloadurl") == 1
+    assert idents(VARIANTS["no_cloud"]()).count("downloadurl") == 1
+    blob = ms.to_plist(ms.build({**REAL, "dashscope_key": ""}, False))
+    assert b"dashscope" not in blob
 
 
 def test_no_secret_lookalikes_in_placeholder_build():
     values = {"mac_url": "https://__HOSTNAME__/transcribe", "token": "__TOKEN__",
-              "groq_key": "__GROQ_KEY__"}
-    blob = ms.to_plist(ms.build(values, VOCAB, True))
+              "dashscope_key": "__DASHSCOPE_KEY__"}
+    blob = ms.to_plist(ms.build(values, True))
     assert not re.search(rb"gs" + rb"k_[A-Za-z0-9]{20,}", blob)
     assert not re.search(rb"[0-9a-f]{40,}", blob)
 
@@ -179,7 +175,7 @@ def test_cli_placeholder_and_real_modes(tmp_path):
                    check=True, capture_output=True)
     assert plistlib.loads(out.read_bytes())["WFWorkflowActions"]
     out2 = tmp_path / "real.shortcut"
-    env = {"MAC_TOKEN": "env-token-xyz", "GROQ_KEY": "", "PATH": "/usr/bin:/bin"}
+    env = {"MAC_TOKEN": "env-token-xyz", "DASHSCOPE_KEY": "", "PATH": "/usr/bin:/bin"}
     subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--mac-url", "https://macbook.example.ts.net:8443/transcribe", "--out", str(out2)],
                    check=True, capture_output=True, env=env)
     blob = out2.read_bytes()
@@ -191,7 +187,7 @@ def test_cli_placeholder_and_real_modes(tmp_path):
 
 
 def test_template_asks_for_keys_and_holds_no_secrets():
-    d = plistlib.loads(ms.to_plist(ms.build({"mac_url": "", "token": "", "groq_key": ""}, VOCAB, False, True)))
+    d = plistlib.loads(ms.to_plist(ms.build({"mac_url": "", "token": "", "dashscope_key": ""}, False, True)))
     qs = d["WFWorkflowImportQuestions"]
     assert len(qs) == 3
     for q in qs:

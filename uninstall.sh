@@ -2,7 +2,7 @@
 # Scribe uninstaller for macOS.
 #   bash uninstall.sh [--yes]
 # Stops the server, removes the LaunchAgent, the app folder and the log folder. Asks before
-# deleting the downloaded Whisper model. Does not touch uv, Python, or anything else.
+# deleting any downloaded Whisper model (older installs). Does not touch uv, Python, or anything else.
 set -euo pipefail
 
 LABEL="local.scribe.server"

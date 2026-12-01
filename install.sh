@@ -43,7 +43,7 @@ Usage: bash install.sh [options]
   --new-token    make a new access token (you must then re-import the Shortcut)
   --print-plan   only print what the installer would download and install, then stop
   --help         show this text
-Environment (optional, to skip prompts): GROQ_KEY
+Environment (optional, to skip prompts): DASHSCOPE_KEY
 USAGE
 }
 
@@ -84,27 +84,18 @@ version_ge() {
 }
 
 describe_plan() {
-  local arch="$1"
-  local engine model size reqs
-  if [[ "$arch" == "arm64" ]]; then
-    engine="mlx-whisper (uses the Apple Silicon GPU)"; model="mlx-community/whisper-large-v3-turbo"; size="about 1.6 GB"
-    reqs="starlette, uvicorn, python-multipart, av, numpy, mlx-whisper (this pulls in torch, scipy, numba and others)"
-  else
-    engine="faster-whisper (runs on the CPU)"; model="small.en (Systran/faster-whisper-small.en)"; size="about 0.5 GB"
-    reqs="starlette, uvicorn, python-multipart, av, numpy, faster-whisper"
-  fi
+  local reqs="starlette, uvicorn, python-multipart, av, numpy"
   cat <<PLAN
 
 Scribe will set up a private speech-to-text server on THIS Mac.
-Detected: $arch Mac -> $engine
+Transcription: the Handy app already on this Mac (nothing new is downloaded for speech models).
 
-It will DOWNLOAD and INSTALL (needs internet, roughly 2 to 3 GB of disk in total):
+It will DOWNLOAD and INSTALL (needs internet, a few hundred MB of disk):
   1. uv, a Python tool installer, from https://astral.sh/uv/install.sh
      (only if you do not already have it; installed in ~/.local/bin; your shell
      settings files are NOT edited)
   2. Python 3.12 (downloaded by uv from GitHub, only if not already available)
   3. Python packages from https://pypi.org: $reqs
-  4. The Whisper model from https://huggingface.co: $model ($size)
 
 It will CREATE (nothing outside these places is changed):
   - $APP_DIR   (server, Python environment, settings, your access token)
@@ -116,7 +107,7 @@ Remote access: the server itself listens only on this Mac (127.0.0.1, port $PORT
 Tailscale account then publishes it at a fixed https address with Tailscale Funnel
 (\`tailscale funnel\`, https port $FUNNEL_PORT). Anyone on the internet can reach that address, so EVERY request must carry
 your long random access token, and the server refuses everything else. Audio travels over https
-straight to this Mac and is never sent to anyone else (unless you add a Groq backup key below).
+straight to this Mac and is never sent to anyone else (unless you add a cloud backup key below).
 No sudo is used. You can remove everything later with uninstall.sh.
 PLAN
 }
@@ -153,7 +144,7 @@ write_config() {
     echo "# Scribe server settings. Keep this file private."
     echo "SCRIBE_PORT=$PORT"
     echo "SCRIBE_TOKEN=$token"
-    echo "SCRIBE_ENGINE=auto"
+    echo "SCRIBE_ENGINE=handy"
     echo "SCRIBE_MODEL=auto"
     echo "SCRIBE_LANGUAGE=auto"
     echo "SCRIBE_MAX_MB=25"
@@ -229,17 +220,17 @@ if is_rosetta && [[ -z "${SCRIBE_REEXEC:-}" ]]; then
 fi
 
 MACOS_VERSION="$(sw_vers -productVersion 2>/dev/null || echo 0)"
-if [[ "$ARCH" == "arm64" ]] && ! version_ge "$MACOS_VERSION" "13.5"; then
-  die "Apple Silicon needs macOS 13.5 or newer for the MLX engine (you have $MACOS_VERSION)."
-fi
 
 step "Step 1 of 9: checking your Mac"
-if [[ "$ARCH" == "arm64" ]]; then say "Apple Silicon (mlx-whisper, large-v3-turbo), macOS $MACOS_VERSION"
-else say "Intel (faster-whisper, small.en), macOS $MACOS_VERSION"; fi
+say "$ARCH Mac, macOS $MACOS_VERSION"
+[[ -x /Applications/Handy.app/Contents/MacOS/handy ]] || die "Handy is not installed. Scribe uses Handy for transcription.
+  1. Install Handy from https://handy.computer and open it once.
+  2. Pick a model and your languages in Handy (we suggest Qwen3-ASR for English + Chinese), and let it download.
+  Then run this installer again."
 
 for f in server/server.py server/vocab.txt server/replacements.json shortcut/make_shortcut.py \
          launchd/local.scribe.server.plist.template tests/fixtures/hello.m4a \
-         "server/requirements-$ARCH.txt"; do
+         server/requirements-mac.txt; do
   [[ -f "$SRC_DIR/$f" ]] || die "missing file in the Scribe folder: $f (was the whole folder copied?)"
 done
 
@@ -277,7 +268,7 @@ if [[ ! -x "$VENV/bin/python" ]]; then
   "$UV" venv --python 3.12 "$VENV"
 fi
 say "Installing Python packages (a few minutes the first time)..."
-"$UV" pip install --python "$VENV/bin/python" -r "$SRC_DIR/server/requirements-$ARCH.txt"
+"$UV" pip install --python "$VENV/bin/python" -r "$SRC_DIR/server/requirements-mac.txt"
 
 # ---------------------------------------------------------------- 3. files and token
 step "Step 3 of 9: copying the server and creating your settings"
@@ -301,8 +292,7 @@ fi
 write_config "$TOKEN" "$(config_get SCRIBE_PUBLIC_URL)"
 
 # ---------------------------------------------------------------- 4. model + smoke test
-step "Step 4 of 9: downloading the Whisper model and testing it"
-say "Progress bars below are normal. This is the slow step."
+step "Step 4 of 9: testing transcription through Handy"
 SCRIBE_CONFIG="$CONFIG" "$VENV/bin/python" "$APP_DIR/server.py" --selftest "$APP_DIR/fixtures/hello.m4a" \
   || die "the test transcription failed. See the messages above."
 
@@ -363,23 +353,23 @@ write_config "$TOKEN" "$PUBLIC_URL"
 
 # ---------------------------------------------------------------- 7. question
 step "Step 7 of 9: one optional question"
-if [[ -t 0 && $ASSUME_YES -eq 0 && -z "${GROQ_KEY:-}" ]]; then
-  say "Groq key (optional): lets dictation still work when this Mac is off or asleep."
-  say "Your recording is then uploaded to Groq, a US company. Get a free key at console.groq.com > API Keys."
+if [[ -t 0 && $ASSUME_YES -eq 0 && -z "${DASHSCOPE_KEY:-}" ]]; then
+  say "Cloud backup key (optional): lets dictation still work when this Mac is off or asleep."
+  say "Your recording is then uploaded to Alibaba Cloud (Qwen3-ASR). Create a key in Model Studio, Singapore region."
   say "Press Enter to skip. Nothing is shown while you type or paste."
-  GROQ_KEY=""
-  read -r -s -p "Groq key: " GROQ_KEY || GROQ_KEY=""
+  DASHSCOPE_KEY=""
+  read -r -s -p "Alibaba Cloud key: " DASHSCOPE_KEY || DASHSCOPE_KEY=""
   echo
 fi
-GROQ_KEY="${GROQ_KEY:-}"
-if [[ -z "$GROQ_KEY" ]]; then say "No Groq key: audio will never leave your devices, and there is no backup when the Mac is off."; fi
+DASHSCOPE_KEY="${DASHSCOPE_KEY:-}"
+if [[ -z "$DASHSCOPE_KEY" ]]; then say "No cloud key: audio will never leave your devices, and there is no backup when the Mac is off."; fi
 
 # ---------------------------------------------------------------- 8. shortcut
 step "Step 8 of 9: building and signing the Shortcut"
 UNSIGNED="$TMP_DIR/Scribe.unsigned.shortcut"
-MAC_TOKEN="$TOKEN" GROQ_KEY="$GROQ_KEY" \
+MAC_TOKEN="$TOKEN" DASHSCOPE_KEY="$DASHSCOPE_KEY" \
   "$VENV/bin/python" "$APP_DIR/make_shortcut.py" --mac-url "$MAC_URL" \
-    --vocab-file "$APP_DIR/vocab.txt" --out "$UNSIGNED" >/dev/null
+    --out "$UNSIGNED" >/dev/null
 SIGNED=0
 rm -f "$SHORTCUT_OUT"
 if shortcuts sign -m people-who-know-me -i "$UNSIGNED" -o "$SHORTCUT_OUT" >/dev/null 2>"$TMP_DIR/sign.err"; then
@@ -412,7 +402,7 @@ Next steps are in README.md (iPad part). Remember:
   - Leave this Mac on and awake while you want to dictate. In System Settings > Battery > Options,
     turn on "Prevent automatic sleeping on power adapter when the display is off" and set
     "Wake for network access" to "Only on Power Adapter" or "Always" (names vary by macOS version).
-  - Never share the Shortcut file: it contains your access token${GROQ_KEY:+ and your Groq key}.
+  - Never share the Shortcut file: it contains your access token${DASHSCOPE_KEY:+ and your cloud key}.
 SUMMARY
 if (( TOKEN_CHANGED == 0 )); then
   say "  - Your token did not change, so the Shortcut already on your iPad keeps working."

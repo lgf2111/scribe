@@ -170,7 +170,18 @@ class MlxEngine:
         # Warm-up also downloads/loads the model into memory.
         self.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), "en", "")
 
+    def _detect(self, audio: np.ndarray, allowed: list) -> str:
+        import mlx.core as mx
+        from mlx_whisper.audio import N_FRAMES, log_mel_spectrogram, pad_or_trim
+        from mlx_whisper.transcribe import ModelHolder
+
+        model = ModelHolder.get_model(self.model, mx.float16)
+        mel = log_mel_spectrogram(audio[: 30 * SAMPLE_RATE], n_mels=model.dims.n_mels)
+        probs = model.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16))[1]
+        return max(allowed, key=lambda c: probs.get(c.split("-")[0].lower(), 0.0))
+
     def transcribe(self, audio: np.ndarray, language: str, prompt: str) -> str:
+        language = pick_language(language, lambda codes: self._detect(audio, codes))
         result = self._mod.transcribe(
             audio,
             path_or_hf_repo=self.model,
@@ -196,7 +207,12 @@ class FasterEngine:
         self._model = WhisperModel(self.model, device="cpu", compute_type="int8")
         self.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), "en", "")
 
+    def _detect(self, audio: np.ndarray, allowed: list) -> str:
+        probs = dict(self._model.detect_language(audio)[2])
+        return max(allowed, key=lambda c: probs.get(c.split("-")[0].lower(), 0.0))
+
     def transcribe(self, audio: np.ndarray, language: str, prompt: str) -> str:
+        language = pick_language(language, lambda codes: self._detect(audio, codes))
         segments, _info = self._model.transcribe(
             audio,
             language=None if language == "auto" else language,
@@ -209,6 +225,45 @@ class FasterEngine:
         return " ".join(seg.text for seg in segments)
 
 
+HANDY_BIN = "/Applications/Handy.app/Contents/MacOS/handy"
+
+
+class HandyEngine:
+    """Runs Handy's own headless `--transcribe-file`, so it uses the model and language Handy is set to."""
+    name = "handy"
+
+    def __init__(self, model: str):
+        self.model = model  # "auto" = whichever model is selected in Handy
+
+    def load(self) -> None:
+        if not os.access(os.environ.get("SCRIBE_HANDY_PATH", HANDY_BIN), os.X_OK):
+            raise SystemExit("Handy not found. Install it, or set SCRIBE_HANDY_PATH to its 'handy' binary.")
+
+    def transcribe(self, audio: np.ndarray, language: str, prompt: str) -> str:
+        import subprocess, tempfile, wave
+
+        with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+            with wave.open(f.name, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SAMPLE_RATE)
+                w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+            cmd = [os.environ.get("SCRIBE_HANDY_PATH", HANDY_BIN), "--transcribe-file", f.name, "--json"]
+            if self.model != "auto":
+                cmd += ["--model", self.model]
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout
+        for line in reversed(out.splitlines()):
+            if line.startswith("{"):
+                return str(json.loads(line).get("text", ""))
+        raise EngineError("Handy gave no result (is the Handy window busy or a model missing?)")
+
+
+def pick_language(language: str, detect) -> str:
+    """"en,zh" means: detect, but only among these. One code or "auto" passes through."""
+    codes = [c for c in language.split(",") if c]
+    return detect(codes) if len(codes) > 1 else language
+
+
 def choose_engine(settings: Settings):
     name = settings.engine
     if name == "auto":
@@ -218,9 +273,11 @@ def choose_engine(settings: Settings):
         return DummyEngine(settings.model)
     if name in ("mlx", "mlx-whisper"):
         return MlxEngine(settings.model)
+    if name == "handy":
+        return HandyEngine(settings.model)
     if name in ("faster", "faster-whisper"):
         return FasterEngine(settings.model)
-    raise SystemExit(f"Unknown SCRIBE_ENGINE '{settings.engine}' (use auto, mlx, faster or dummy)")
+    raise SystemExit(f"Unknown SCRIBE_ENGINE '{settings.engine}' (use auto, mlx, faster, handy or dummy)")
 
 
 # --------------------------------------------------------------------------
@@ -280,7 +337,8 @@ def clean_text(text: str, replacements: list) -> str:
     return out.strip()
 
 
-LANG_RE = re.compile(r"^(auto|[A-Za-z]{2,3}(-[A-Za-z]{2,4})?)$")
+_CODE = r"[A-Za-z]{2,3}(-[A-Za-z]{2,4})?"
+LANG_RE = re.compile(rf"^(auto|{_CODE}(,{_CODE})*)$")
 
 
 # --------------------------------------------------------------------------

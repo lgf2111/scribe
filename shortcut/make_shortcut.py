@@ -8,7 +8,7 @@ result with `shortcuts sign`.
 
 Usage (secrets are better passed through the environment than the command line):
 
-    MAC_TOKEN=... GROQ_KEY=... \\
+    MAC_TOKEN=... DASHSCOPE_KEY=... \\
       python3 make_shortcut.py --mac-url https://my-mac.tailnet.ts.net:8443/transcribe --out "Scribe.unsigned.shortcut"
 
     python3 make_shortcut.py --placeholders --out test.shortcut     # for tests
@@ -16,9 +16,9 @@ Usage (secrets are better passed through the environment than the command line):
 Values (command line option, then environment variable):
     --mac-url   MAC_URL     full public URL of this Mac's server, ending in /transcribe (required)
     --token     MAC_TOKEN   bearer token for the Mac server (required)
-    --groq-key  GROQ_KEY    Groq API key; empty = no cloud fallback
+    --dashscope-key  DASHSCOPE_KEY   Alibaba Cloud Model Studio key (Qwen3-ASR); empty = no cloud fallback
 Placeholders (--placeholders) write __HOSTNAME__, __TOKEN__ and
-__GROQ_KEY__ as plain text and keep every optional step, so tests see the full shape.
+__DASHSCOPE_KEY__ as plain text and keep every optional step, so tests see the full shape.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ OBJ = "￼"  # object replacement character: marks where a variable sits inside 
 PREFIX = "is.workflow.actions."
 
 # condition codes (Cherri shortcut.go, `conditions`)
-C_BEFORE, C_IS, C_NOT, C_AFTER, C_HAS, C_EMPTY = 0, 4, 5, 2, 100, 101
+C_BEFORE, C_IS, C_NOT, C_AFTER, C_HAS, C_EMPTY, C_CONTAINS = 0, 4, 5, 2, 100, 101, 99
 
 SKIP_MINUTES = 15
 RECOVER_MINUTES = 10
@@ -43,7 +43,9 @@ VAULT = {
     "skip": "scribe_skip_until.txt",
     "last": "scribe_last.m4a",
 }
-GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+# Qwen3-ASR-Flash, OpenAI-compatible chat endpoint, international (Singapore) region
+QWEN_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
+QWEN_MODEL = "qwen3-asr-flash"
 DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ssXXX"  # ISO 8601 with offset, e.g. 2026-11-25T14:30:00+08:00
 
 
@@ -146,6 +148,11 @@ class Shortcut:
                   "WFInput": {"Type": "Variable", "Variable": att(v_var(var_name))},
                   "WFConditionalActionString": tstr(*parts)})
 
+    def if_contains(self, var_name: str, text_value: str) -> None:
+        self._if({"WFCondition": C_CONTAINS,
+                  "WFInput": {"Type": "Variable", "Variable": att(v_var(var_name))},
+                  "WFConditionalActionString": tstr(text_value)})
+
     def if_current_date_before(self, date_var: str) -> None:
         self._if({"WFCondition": C_BEFORE,
                   "WFInput": {"Type": "Variable", "Variable": att(V_CURRENT_DATE)},
@@ -215,6 +222,17 @@ class Shortcut:
         return self.add("getvalueforkey", {"WFInput": att(v_var(source_var)), "WFDictionaryKey": key,
                                            "WFGetDictionaryValueType": "Value"}, self.out("Dictionary Value"))
 
+    def base64(self, value: dict) -> dict:
+        return self.add("base64encode", {"WFInput": att(value), "WFEncodeMode": "Encode", "WFBase64LineBreakMode": "None"}, self.out("Base64 Encoded"))
+
+    def post_json_text(self, url: str, bearer_var: str, body_var: str) -> dict:
+        """POST the text in `body_var` as the raw request body, labelled as JSON."""
+        headers = field_dict([dict_item("Authorization", ["Bearer ", v_var(bearer_var)]),
+                              dict_item("Content-Type", "application/json")])
+        return self.add("downloadurl", {
+            "WFURL": tstr(url), "WFHTTPMethod": "POST", "WFHTTPBodyType": "File",
+            "WFRequestVariable": att(v_var(body_var)), "WFHTTPHeaders": headers}, self.out("Contents of URL"))
+
     def post_form(self, url_parts: list, bearer_var: str, fields: list) -> dict:
         headers = field_dict([dict_item("Authorization", ["Bearer ", v_var(bearer_var)])])
         body = field_dict([dict_item(k, v) for k, v in fields])
@@ -224,24 +242,24 @@ class Shortcut:
 
 
 # ---------------------------------------------------------------- the workflow
-def build(values: dict, vocab: str, placeholders: bool, template: bool = False) -> Shortcut:
-    """template=True: a secret-free shortcut that asks for the Groq key, server address and token when added."""
+def build(values: dict, placeholders: bool, template: bool = False) -> Shortcut:
+    """template=True: a secret-free shortcut that asks for the cloud key, server address and token when added."""
     s = Shortcut()
     placeholders = placeholders or template
-    has_cloud = placeholders or bool(values["groq_key"])
+    has_cloud = placeholders or bool(values["dashscope_key"])
 
     # 4.1 config block ------------------------------------------------------
-    def config_var(name: str, prompt: str) -> None:
+    def config_var(name: str, prompt: str, default: str = "") -> None:
         if template:
             s.questions.append({"ActionIndex": len(s.actions), "Category": "Parameter",
-                                "ParameterKey": "WFTextActionText", "Text": prompt, "DefaultValue": ""})
-        s.text_var(name, values[{"MAC_URL": "mac_url", "MAC_TOKEN": "token", "GROQ_KEY": "groq_key"}[name]])
+                                "ParameterKey": "WFTextActionText", "Text": prompt, "DefaultValue": default})
+        key = {"MAC_URL": "mac_url", "MAC_TOKEN": "token", "DASHSCOPE_KEY": "dashscope_key"}[name]
+        s.text_var(name, values.get(key, default))
 
-    config_var("GROQ_KEY", "Groq API key (free at console.groq.com). Leave empty only if you run your own Scribe server.")
-    config_var("MAC_URL", "Your own server's address, ending in /transcribe. Leave empty to use Groq only.")
-    config_var("MAC_TOKEN", "Your own server's access token. Leave empty to use Groq only.")
-    s.text_var("GROQ_MODEL", "whisper-large-v3-turbo")
-    s.text_var("VOCAB", vocab)
+    config_var("DASHSCOPE_KEY", "Alibaba Cloud Model Studio API key (Singapore region), used when your own server is off. "
+               "Leave empty only if you run your own Scribe server.")
+    config_var("MAC_URL", "Your own server's address, ending in /transcribe. Leave empty to use the cloud only.")
+    config_var("MAC_TOKEN", "Your own server's access token. Leave empty to use the cloud only.")
     s.text_var("Recovered", "no")
     s.text_var("Result", "")  # empty start so "Result has no value" is well defined
 
@@ -284,13 +302,16 @@ def build(values: dict, vocab: str, placeholders: bool, template: bool = False) 
         s.end_if()
         s.end_if()
         if placeholders:
-            s.if_value("GROQ_KEY", has_value=False)
+            s.if_value("DASHSCOPE_KEY", has_value=False)
             s.text_var("UseMac", "yes")
             s.end_if()
         if template:
             s.if_value("MAC_URL", has_value=False)
             s.text_var("UseMac", "no")
             s.end_if()
+
+    # "does not have any value" is unreliable in Shortcuts, so track success in a plain text flag
+    s.text_var("Done", "no")
 
     # D. Mac attempt --------------------------------------------------------
     s.if_text("UseMac", "yes")
@@ -300,7 +321,10 @@ def build(values: dict, vocab: str, placeholders: bool, template: bool = False) 
     s.write_file(VAULT["pending"], s.text("none"))  # disarm: only reached if the call returned
     s.set_var("Result", s.dict_value("MacResponse", "text"))
     s.text_var("Source", "your Mac")
-    s.if_value("Result", has_value=False)
+    s.if_value("Result")
+    s.text_var("Done", "yes")
+    s.end_if()
+    s.if_text("Done", "yes", is_not=True)
     s.set_var("MacError", s.dict_value("MacResponse", "error"))
     if has_cloud:
         s.notify(None, "Mac server error: ", v_var("MacError"), ". Trying cloud...")
@@ -308,25 +332,33 @@ def build(values: dict, vocab: str, placeholders: bool, template: bool = False) 
     s.end_if()
 
     # E. cloud fallback -----------------------------------------------------
-    s.if_value("Result", has_value=False)
+    s.if_text("Done", "yes", is_not=True)
     no_cloud_msg = "Mac unavailable and no cloud key set. Recording saved as scribe_last.m4a."
     if placeholders:
-        s.if_value("GROQ_KEY", has_value=False)
+        s.if_value("DASHSCOPE_KEY", has_value=False)
         s.alert("Scribe", no_cloud_msg)
         s.stop()
         s.end_if()
     if has_cloud:
-        fields = [("file", {"__file__": v_var("Audio")}), ("model", [v_var("GROQ_MODEL")]),
-                  ("prompt", [v_var("VOCAB")]), ("response_format", "json"),
-                  ("temperature", "0")]
-        gresp = s.post_form([GROQ_URL], "GROQ_KEY", fields)
-        s.set_var("GroqResponse", gresp)
-        s.set_var("Result", s.dict_value("GroqResponse", "text"))
-        s.text_var("Source", "the cloud (Groq)")
-        s.if_value("Result", has_value=False)
-        s.set_var("GroqError", s.dict_value("GroqResponse", "error"))
-        s.set_var("GroqMessage", s.dict_value("GroqError", "message"))
-        s.alert("Scribe", "Transcription failed: ", v_var("GroqMessage"),
+        # Qwen wants JSON with the audio inline as a base64 data URL. No language is sent: it detects
+        # and handles mixed languages itself.
+        s.set_var("AudioB64", s.base64(v_var("Audio")))
+        s.text_var("QwenBody", ['{"model":"%s","stream":false,"messages":[{"role":"user","content":[{"type":"input_audio",'
+                                '"input_audio":{"data":"data:audio/mp4;base64,' % QWEN_MODEL, v_var("AudioB64"), '"}}]}]}'])
+        s.set_var("QwenResponse", s.post_json_text(QWEN_URL, "DASHSCOPE_KEY", "QwenBody"))
+        s.set_var("QwenChoices", s.dict_value("QwenResponse", "choices"))
+        s.set_var("QwenChoice", s.add("getitemfromlist", {"WFInput": att(v_var("QwenChoices")),
+                                                          "WFItemSpecifier": "First Item"}, s.out("First Item")))
+        s.set_var("QwenMessage", s.dict_value("QwenChoice", "message"))
+        s.set_var("Result", s.dict_value("QwenMessage", "content"))
+        s.text_var("Source", "the cloud (Qwen)")
+        s.if_value("Result")
+        s.text_var("Done", "yes")
+        s.end_if()
+        s.if_text("Done", "yes", is_not=True)
+        s.set_var("QwenError", s.dict_value("QwenResponse", "error"))
+        s.set_var("QwenMessage2", s.dict_value("QwenError", "message"))
+        s.alert("Scribe", "Transcription failed: ", v_var("QwenMessage2"),
                 ". Your recording is saved in iCloud Drive > Shortcuts > scribe_last.m4a.")
         s.stop()
         s.end_if()
@@ -374,7 +406,7 @@ def to_plist(shortcut: Shortcut) -> bytes:
 def resolve_values(ns: argparse.Namespace) -> dict:
     if ns.placeholders:
         return {"mac_url": "https://__HOSTNAME__/transcribe", "token": "__TOKEN__",
-                "groq_key": "__GROQ_KEY__"}
+                "dashscope_key": "__DASHSCOPE_KEY__"}
 
     def pick(opt, env):
         return opt if opt is not None else os.environ.get(env, "")
@@ -388,24 +420,21 @@ def resolve_values(ns: argparse.Namespace) -> dict:
     if not mac_url.startswith("https://"):
         sys.exit("error: MAC_URL must start with https:// (the address is public)")
     return {"mac_url": mac_url, "token": token,
-            "groq_key": pick(ns.groq_key, "GROQ_KEY")}
+            "dashscope_key": pick(ns.dashscope_key, "DASHSCOPE_KEY")}
 
 
 def main(argv=None) -> int:
-    here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="Scribe.unsigned.shortcut")
     ap.add_argument("--placeholders", action="store_true")
     ap.add_argument("--template", action="store_true", help="secret-free shortcut that asks for the keys when added")
     ap.add_argument("--mac-url")
     ap.add_argument("--token")
-    ap.add_argument("--groq-key")
-    ap.add_argument("--vocab-file", default=str(here.parent / "server" / "vocab.txt"))
+    ap.add_argument("--dashscope-key")
     ns = ap.parse_args(argv)
 
-    vocab = " ".join(Path(ns.vocab_file).read_text(encoding="utf-8").split())
-    values = {"mac_url": "", "token": "", "groq_key": ""} if ns.template else resolve_values(ns)
-    data = to_plist(build(values, vocab, ns.placeholders, ns.template))
+    values = {"mac_url": "", "token": "", "dashscope_key": ""} if ns.template else resolve_values(ns)
+    data = to_plist(build(values, ns.placeholders, ns.template))
     out = Path(ns.out)
     out.write_bytes(data)
     os.chmod(out, 0o600)  # real builds contain secrets

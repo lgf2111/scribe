@@ -29,6 +29,9 @@ Cherri source files named below are in the repository: `actions/*.cherri` (actio
 | Record Audio | `is.workflow.actions.recordaudio` | `WFRecordingCompression` = `Normal`, `WFRecordingStart` = `Immediately` | `actions/media.cherri` (`recordAudio`, enum `recordingStart`) |
 | Get Network Details | `is.workflow.actions.getwifi` | `WFNetworkDetailsNetwork` = `Wi-Fi`, `WFWiFiDetail` = `Network Name` | `actions/network.cherri` (`getWifiDetail`, enum `wifiDetail`) |
 | Get Contents of URL | `is.workflow.actions.downloadurl` | `WFURL`, `WFHTTPMethod` = `POST`, `WFHTTPBodyType` = `Form`, `WFHTTPHeaders`, `WFFormValues` | `actions/web.cherri` (`formRequest`) |
+| Base64 Encode | `is.workflow.actions.base64encode` | `WFInput`, `WFEncodeMode` = `Encode`, `WFBase64LineBreakMode` = `None` | not checked against Cherri; verify on a device |
+| Get Item from List | `is.workflow.actions.getitemfromlist` | `WFInput`, `WFItemSpecifier` = `First Item` | not checked against Cherri; verify on a device |
+| Get Contents of URL (raw body) | `is.workflow.actions.downloadurl` | `WFHTTPBodyType` = `File`, `WFRequestVariable` | not checked against Cherri; verify on a device |
 | Get Dictionary Value | `is.workflow.actions.getvalueforkey` | `WFInput`, `WFDictionaryKey`, `WFGetDictionaryValueType` = `Value` | `actions/basic.cherri` (`getValue`) |
 | Trim Whitespace | `is.workflow.actions.text.trimwhitespace` | `WFInput` | `actions/text.cherri` (`trimWhitespace`) |
 | Copy to Clipboard | `is.workflow.actions.setclipboard` | `WFInput`, `WFLocalOnly` = false | `actions/sharing.cherri` (`setClipboard`) |

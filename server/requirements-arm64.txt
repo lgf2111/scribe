@@ -1,8 +1,0 @@
-# Apple Silicon Mac: GPU transcription with MLX.
-# Versions checked on PyPI on 2026-11-25. av is tested on Linux; mlx-whisper is NOT tested (needs a Mac).
-starlette>=1.10,<2
-uvicorn>=0.54,<1
-python-multipart>=0.0.34
-av>=19,<20
-numpy>=2.0
-mlx-whisper==0.4.3
