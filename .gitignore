@@ -1,7 +1,6 @@
 __pycache__/
 .pytest_cache/
 *.pyc
-config.env
 *.shortcut
 .DS_Store
 !docs/Scribe.shortcut

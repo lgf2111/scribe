@@ -13,14 +13,11 @@ sys.path.insert(0, str(SHORTCUT_DIR))
 import make_shortcut as ms  # noqa: E402
 
 IDS_DOC = (SHORTCUT_DIR / "action_ids.md").read_text(encoding="utf-8")
-REAL = {"mac_url": "https://testmac.example.ts.net:8443/transcribe", "token": "tok-for-tests-0123",
-        "dashscope_key": "qwen-key-for-tests-0123"}
+KEY = "qwen-key-for-tests-0123"
 
 
-def load(values=None, placeholders=False):
-    values = values or {"mac_url": "https://__HOSTNAME__/transcribe", "token": "__TOKEN__",
-                        "dashscope_key": "__DASHSCOPE_KEY__"}
-    return plistlib.loads(ms.to_plist(ms.build(values, placeholders)))
+def load(key=""):
+    return plistlib.loads(ms.to_plist(ms.build(key)))
 
 
 def walk(obj):
@@ -37,16 +34,9 @@ def action_name(a):
     return a["WFWorkflowActionIdentifier"].removeprefix(ms.PREFIX)
 
 
-VARIANTS = {
-    "placeholders": lambda: load(placeholders=True),
-    "real": lambda: load(REAL),
-    "no_cloud": lambda: load({**REAL, "dashscope_key": ""}),
-    }
-
-
-@pytest.fixture(params=list(VARIANTS))
+@pytest.fixture(params=["", KEY], ids=["template", "baked_key"])
 def doc(request):
-    return VARIANTS[request.param]()
+    return load(request.param)
 
 
 def test_top_level_keys(doc):
@@ -54,7 +44,7 @@ def test_top_level_keys(doc):
                 "WFWorkflowIcon", "WFWorkflowImportQuestions", "WFWorkflowTypes",
                 "WFWorkflowInputContentItemClasses"):
         assert key in doc, key
-    assert doc["WFWorkflowImportQuestions"] == [] and doc["WFWorkflowTypes"] == []
+    assert doc["WFWorkflowTypes"] == []
 
 
 def test_every_identifier_is_documented(doc):
@@ -124,73 +114,64 @@ def test_text_values_and_attachment_ranges_consistent(doc):
                 assert units[pos * 2:pos * 2 + 2].decode("utf-16-le") == ms.OBJ
 
 
-def test_config_block_and_required_actions():
-    d = load(placeholders=True)
-    texts = [a["WFWorkflowActionParameters"].get("WFTextActionText") for a in d["WFWorkflowActions"]]
-    joined = " ".join(t for t in texts if isinstance(t, str))
-    for needle in ("__HOSTNAME__", "__TOKEN__", "__DASHSCOPE_KEY__"):
-        assert needle in joined, needle
-    names = [action_name(a) for a in d["WFWorkflowActions"]]
-    for needed in ("recordaudio", "downloadurl", "setclipboard", "notification", "alert", "exit",
-                   "documentpicker.open", "documentpicker.save", "adjustdate", "format.date", "detect.date"):
+def test_flow_is_record_cloud_clipboard_notify():
+    names = [action_name(a) for a in load()["WFWorkflowActions"]]
+    for needed in ("recordaudio", "documentpicker.save", "base64encode", "downloadurl", "setclipboard", "notification"):
         assert needed in names, needed
-    assert names.count("downloadurl") == 2
+    assert names.index("recordaudio") < names.index("downloadurl") < names.index("setclipboard")
+    assert names.count("downloadurl") == 2  # transcribe, then clean up
+    # the raw text is on the clipboard before the cleanup call, so a failed cleanup loses nothing
+    second_call = len(names) - 1 - names[::-1].index("downloadurl")
+    assert names.index("setclipboard") < second_call
 
 
-def test_mac_request_shape():
-    d = load(REAL)
+def test_cleanup_body_is_valid_json_for_awkward_transcripts():
+    import json
+    actions = load()["WFWorkflowActions"]
+    replaces = [a["WFWorkflowActionParameters"] for a in actions if action_name(a) == "text.replace"]
+    (body,) = [a["WFWorkflowActionParameters"]["WFTextActionText"]["Value"]["string"] for a in actions
+               if action_name(a) == "gettext" and isinstance(a["WFWorkflowActionParameters"]["WFTextActionText"], dict)
+               and ms.CLEAN_MODEL in a["WFWorkflowActionParameters"]["WFTextActionText"]["Value"]["string"]]
+    raw = 'He said "um, ok" \\ path C:\\x\n新的一行\tend'
+    text = raw
+    for r in replaces:  # replay the Replace Text actions in order
+        if r["WFReplaceTextRegularExpression"]:
+            text = re.sub(r["WFReplaceTextFind"], r["WFReplaceTextReplace"], text)
+        else:
+            text = text.replace(r["WFReplaceTextFind"], r["WFReplaceTextReplace"])
+    msg = json.loads(body.replace(ms.OBJ, text))
+    assert msg["model"] == ms.CLEAN_MODEL
+    assert msg["messages"][1]["content"] == "<transcript>" + re.sub(r"[\r\n\t]", " ", raw) + "</transcript>"
+
+
+def test_cloud_request_shape():
+    d = load(KEY)
     reqs = [a["WFWorkflowActionParameters"] for a in d["WFWorkflowActions"] if action_name(a) == "downloadurl"]
-    mac, qwen = reqs
-    assert mac["WFHTTPMethod"] == "POST" and mac["WFHTTPBodyType"] == "Form"
-    hdr = mac["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"][0]
-    assert hdr["WFKey"]["Value"]["string"] == "Authorization"
-    assert hdr["WFValue"]["Value"]["string"].startswith("Bearer ")
-    form = mac["WFFormValues"]["Value"]["WFDictionaryFieldValueItems"]
-    assert [i["WFItemType"] for i in form] == [5]
-    assert form[0]["WFKey"]["Value"]["string"] == "file"
-    assert qwen["WFURL"]["Value"]["string"] == ms.QWEN_URL and qwen["WFHTTPBodyType"] == "File"
+    for req in reqs:
+        assert req["WFURL"]["Value"]["string"] == ms.QWEN_URL
+        assert req["WFHTTPMethod"] == "POST" and req["WFHTTPBodyType"] == "File"
+        hdr = req["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"][0]
+        assert hdr["WFKey"]["Value"]["string"] == "Authorization"
+        assert hdr["WFValue"]["Value"]["string"].startswith("Bearer ")
 
 
-def test_optional_steps_dropped_when_values_empty():
-    def idents(d):
-        return [action_name(a) for a in d["WFWorkflowActions"]]
-
-    assert idents(VARIANTS["no_cloud"]()).count("downloadurl") == 1
-    assert idents(VARIANTS["no_cloud"]()).count("downloadurl") == 1
-    blob = ms.to_plist(ms.build({**REAL, "dashscope_key": ""}, False))
-    assert b"dashscope" not in blob
+def test_template_asks_for_key_and_holds_no_secrets():
+    d = load()
+    (q,) = d["WFWorkflowImportQuestions"]
+    a = d["WFWorkflowActions"][q["ActionIndex"]]
+    assert a["WFWorkflowActionIdentifier"].endswith("gettext")
+    assert a["WFWorkflowActionParameters"]["WFTextActionText"] == ""
 
 
-def test_no_secret_lookalikes_in_placeholder_build():
-    values = {"mac_url": "https://__HOSTNAME__/transcribe", "token": "__TOKEN__",
-              "dashscope_key": "__DASHSCOPE_KEY__"}
-    blob = ms.to_plist(ms.build(values, True))
-    assert not re.search(rb"gs" + rb"k_[A-Za-z0-9]{20,}", blob)
-    assert not re.search(rb"[0-9a-f]{40,}", blob)
+def test_baked_key_skips_question():
+    d = load(KEY)
+    assert d["WFWorkflowImportQuestions"] == []
+    assert KEY.encode() in ms.to_plist(ms.build(KEY))
 
 
-def test_cli_placeholder_and_real_modes(tmp_path):
-    out = tmp_path / "ph.shortcut"
-    subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--placeholders", "--out", str(out)],
-                   check=True, capture_output=True)
-    assert plistlib.loads(out.read_bytes())["WFWorkflowActions"]
-    out2 = tmp_path / "real.shortcut"
-    env = {"MAC_TOKEN": "env-token-xyz", "DASHSCOPE_KEY": "", "PATH": "/usr/bin:/bin"}
-    subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--mac-url", "https://macbook.example.ts.net:8443/transcribe", "--out", str(out2)],
-                   check=True, capture_output=True, env=env)
-    blob = out2.read_bytes()
-    assert b"env-token-xyz" in blob and b"macbook.example.ts.net:8443" in blob
-    assert (out2.stat().st_mode & 0o777) == 0o600
-    bad = subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--mac-url", "http://m/transcribe",
-                          "--out", str(tmp_path / "x")], capture_output=True, env={"PATH": "/usr/bin:/bin"})
-    assert bad.returncode != 0 and not (tmp_path / "x").exists()
-
-
-def test_template_asks_for_keys_and_holds_no_secrets():
-    d = plistlib.loads(ms.to_plist(ms.build({"mac_url": "", "token": "", "dashscope_key": ""}, False, True)))
-    qs = d["WFWorkflowImportQuestions"]
-    assert len(qs) == 3
-    for q in qs:
-        a = d["WFWorkflowActions"][q["ActionIndex"]]
-        assert a["WFWorkflowActionIdentifier"].endswith("gettext")
-        assert a["WFWorkflowActionParameters"]["WFTextActionText"] == ""
+def test_cli(tmp_path):
+    out = tmp_path / "t.shortcut"
+    subprocess.run([sys.executable, str(SHORTCUT_DIR / "make_shortcut.py"), "--out", str(out)],
+                   check=True, capture_output=True, env={"PATH": "/usr/bin:/bin"})
+    assert plistlib.loads(out.read_bytes())["WFWorkflowImportQuestions"]
+    assert (out.stat().st_mode & 0o777) == 0o600

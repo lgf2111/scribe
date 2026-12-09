@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scribe: dictate on iPad and iPhone, transcribed on your own Mac</title>
-<meta name="description" content="Hold a button, speak, paste. Transcription runs on your own Mac, so your voice never goes to a third party.">
+<title>Scribe: dictate on iPad and iPhone</title>
+<meta name="description" content="Hold a button, speak, paste. Transcribed in the cloud by Qwen3-ASR. No computer needed.">
 <meta name="theme-color" content="#0b0b0f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ff7a45'/%3E%3C/svg%3E">
 <style>
@@ -80,12 +80,12 @@
 
   <header class="hero">
     <h1>Hold. Speak.<br><span>Paste.</span></h1>
-    <p class="lead">Dictation for your iPhone and iPad in any language. Add one shortcut and a cloud key. No server needed. Prefer full privacy? Run it on your own Mac or Windows PC.</p>
+    <p class="lead">Dictation for your iPhone and iPad in any language. Add one shortcut and a cloud key. No server, no computer to leave on.</p>
     <div class="btns">
       <a class="btn primary" href="Scribe.shortcut">Get the shortcut</a>
       <a class="btn ghost" href="#setup">How to set it up</a>
     </div>
-    <p class="fine">Free and open source. Works with Mac and Windows.</p>
+    <p class="fine">Free and open source. About $0.13 per hour of speech.</p>
 
     <div class="demo" aria-hidden="true">
       <div class="orb"></div>
@@ -93,15 +93,6 @@
     </div>
   </header>
 
-  <section>
-    <h2>Pick how it runs</h2>
-    <p class="sub">The same shortcut works either way. Start simple and switch later if you want.</p>
-    <div class="grid">
-      <div class="card"><h3>Just a shortcut</h3><p>Paste an Alibaba Cloud (Qwen3-ASR) API key and you're done. No server, no computer to leave on. Your recording is sent to Alibaba Cloud to be transcribed, billed per second of audio.</p></div>
-      <div class="card"><h3>On your own computer</h3><p>Transcription runs on your Mac (Handy) or Windows PC, reached through your private Tailscale address. Your voice never goes to a third party.</p></div>
-      <div class="card"><h3>Both</h3><p>Use your computer first. If it's off or asleep, Scribe falls back to Qwen3-ASR in the cloud on its own.</p></div>
-    </div>
-  </section>
 
   <section id="setup">
     <h2>1. Add the shortcut</h2>
@@ -109,29 +100,14 @@
     <ol class="steps">
       <li>Create an API key in <a href="https://modelstudio.console.alibabacloud.com" style="color:inherit">Alibaba Cloud Model Studio</a>. Choose the <b>Singapore</b> region.</li>
       <li>Open <a href="Scribe.shortcut" style="color:inherit"><b>Scribe.shortcut</b></a> on your iPhone or iPad and tap <b>Add Shortcut</b>.</li>
-      <li>When it asks, paste your key. Leave the other two boxes empty unless you run your own server (next section).</li>
+      <li>When it asks, paste your key.</li>
     </ol>
     <p class="note">The shortcut file has no secrets in it. Your key is stored only on your own devices. iCloud syncs it between them.</p>
   </section>
 
-  <section>
-    <h2>2. Optional: run it on your own computer</h2>
-    <p class="sub">Skip this if the cloud is enough for you. About 5 minutes. On a Mac, install <a href="https://handy.computer" style="color:inherit">Handy</a> first, open it, and pick a model and your languages (we like Qwen3-ASR for English + Chinese): Scribe uses Handy to transcribe. Both need a free <a href="https://tailscale.com/download" style="color:inherit">Tailscale</a> account, installed and signed in.</p>
-    <div class="grid">
-      <div class="card">
-        <h3>Mac</h3>
-        <p>Set up Handy first. Download Scribe and unzip it. Double-click <code>Install.command</code>. When it finishes, the Shortcuts app opens a ready-made shortcut. Click <b>Add Shortcut</b>.</p>
-      </div>
-      <div class="card">
-        <h3>Windows 10/11</h3>
-        <p>Download Scribe and unzip it. Double-click <code>Install.bat</code>. It prints an address and a token. Paste both into the shortcut's two server boxes when you add it. (Windows support is new and less tested.)</p>
-      </div>
-    </div>
-    <p class="note"><a href="https://github.com/lgf2111/scribe/archive/refs/heads/main.zip" style="color:inherit">Download Scribe (zip)</a>. Lost your address or token? Double-click <code>Status.command</code> (Mac) or run <code>windows\Status.ps1</code>: it shows the address and copies the token to your clipboard. It also checks that the server is online. Keep the computer on and awake while you dictate.</p>
-  </section>
 
   <section>
-    <h2>3. Turn on large data sharing</h2>
+    <h2>2. Turn on large data sharing</h2>
     <p class="sub">On your iPhone and iPad. Recordings are big. Without this setting, Shortcuts blocks the upload.</p>
     <ol class="steps">
       <li>Open <b>Settings</b> <span class="path">&rsaquo;</span> <b>Shortcuts</b> <span class="path">&rsaquo;</span> <b>Advanced</b>.</li>
@@ -141,7 +117,7 @@
   </section>
 
   <section>
-    <h2>4. Add the floating button</h2>
+    <h2>3. Add the floating button</h2>
     <p class="sub">AssistiveTouch puts a small button on your screen. Press and hold it to start Scribe. Do this on your iPhone and iPad.</p>
     <ol class="steps">
       <li>Open <b>Settings</b> <span class="path">&rsaquo;</span> <b>Accessibility</b> <span class="path">&rsaquo;</span> <b>Touch</b> <span class="path">&rsaquo;</span> <b>AssistiveTouch</b> and turn it <b>on</b>. A floating button appears.</li>
@@ -156,13 +132,13 @@
     <ol class="steps">
       <li><b>Press and hold</b> the floating button. Scribe starts recording.</li>
       <li><b>Speak</b> in any language. Tap <b>Stop</b> when you're done.</li>
-      <li>A notification shows your text and where it was transcribed, your computer or the cloud. It's on your clipboard. <b>Paste</b> it into any app.</li>
+      <li>Your recording goes to Alibaba Cloud (Qwen3-ASR). Filler words are removed and the wording is smoothed. A notification shows the text, and it's on your clipboard. <b>Paste</b> it into any app.</li>
     </ol>
   </section>
 
   <footer>
     <p>Scribe is open source. <a href="https://github.com/lgf2111/scribe">View the code on GitHub</a>.</p>
-    <p>Never share your Scribe shortcut file. It contains your private access token.</p>
+    <p>Your recordings are sent to Alibaba Cloud to be transcribed, billed per second of audio to your own key.</p>
   </footer>
 </div>
 </body>

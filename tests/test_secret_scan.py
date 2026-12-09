@@ -21,7 +21,3 @@ def test_no_secret_lookalikes_in_text_files():
                 hits.append((str(path.relative_to(ROOT)), pat.pattern))
     assert not hits, hits
 
-
-def test_config_example_uses_placeholder_only():
-    text = (ROOT / "config.env.example").read_text()
-    assert "SCRIBE_TOKEN=REPLACE_WITH_GENERATED_TOKEN" in text

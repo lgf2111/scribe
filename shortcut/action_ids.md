@@ -33,6 +33,7 @@ Cherri source files named below are in the repository: `actions/*.cherri` (actio
 | Get Item from List | `is.workflow.actions.getitemfromlist` | `WFInput`, `WFItemSpecifier` = `First Item` | not checked against Cherri; verify on a device |
 | Get Contents of URL (raw body) | `is.workflow.actions.downloadurl` | `WFHTTPBodyType` = `File`, `WFRequestVariable` | not checked against Cherri; verify on a device |
 | Get Dictionary Value | `is.workflow.actions.getvalueforkey` | `WFInput`, `WFDictionaryKey`, `WFGetDictionaryValueType` = `Value` | `actions/basic.cherri` (`getValue`) |
+| Replace Text | `is.workflow.actions.text.replace` | `WFInput`, `WFReplaceTextFind`, `WFReplaceTextReplace`, `WFReplaceTextCaseSensitive`, `WFReplaceTextRegularExpression` | `actions/text.cherri` (`replaceText`); not checked on a device |
 | Trim Whitespace | `is.workflow.actions.text.trimwhitespace` | `WFInput` | `actions/text.cherri` (`trimWhitespace`) |
 | Copy to Clipboard | `is.workflow.actions.setclipboard` | `WFInput`, `WFLocalOnly` = false | `actions/sharing.cherri` (`setClipboard`) |
 | Show Notification | `is.workflow.actions.notification` | `WFNotificationActionBody`, `WFNotificationActionTitle` | `actions/basic.cherri` (`showNotification`) |
@@ -63,7 +64,7 @@ which is what Cherri writes for a single condition (`shortcutgen.go` `conditionP
 - Top-level keys: Cherri writes `WFWorkflowIcon`, `WFWorkflowClientVersion`, `WFWorkflowMinimumClientVersion`
   (900), `WFWorkflowImportQuestions`, `WFWorkflowTypes`, `WFWorkflowInputContentItemClasses`.
   We use client version `4033.0.4.3`, which Cherri lists for iOS/iPadOS 26.
-- Signing command (used by install.sh): Cherri runs `shortcuts sign -i <in> -o <out> -m people-who-know-me|anyone`
+- Signing command: Cherri runs `shortcuts sign -i <in> -o <out> -m people-who-know-me|anyone`
   (`signing.go`).
 
 ## Still unverified (cannot be confirmed from public sources)

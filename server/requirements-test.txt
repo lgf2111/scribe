@@ -1,9 +1,0 @@
-# For the Linux tests only.
-starlette>=1.10,<2
-uvicorn>=0.54,<1
-python-multipart>=0.0.34
-av>=19,<20
-numpy>=2.0
-faster-whisper==1.2.1
-httpx>=0.28
-pytest>=9
